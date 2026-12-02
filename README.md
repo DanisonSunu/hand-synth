@@ -6,7 +6,7 @@ There are two versions of the same idea:
 
 | Version | Where | Run it |
 |---|---|---|
-| Web | `index.html` (root) | Open the hosted site, or serve the folder locally. Works in a browser with a webcam. |
+| Web | `public/index.html` | Open the hosted site, or serve the folder locally. Works in a browser with a webcam. |
 | Python | `python/` | `pip install -r python/requirements.txt` then `python python/hand_synth.py` |
 
 ## Web version
@@ -16,7 +16,7 @@ Hand tracking uses MediaPipe Hands in the browser and the sound comes from the W
 It needs HTTPS (or localhost) for camera access. To run it locally:
 
 ```
-python -m http.server 8000
+python -m http.server 8000 --directory public
 ```
 
 Then open http://localhost:8000.
