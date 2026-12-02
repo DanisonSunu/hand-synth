@@ -1,12 +1,12 @@
-# Hand Synth
+# Air Strings
 
-A synthesizer you play with your hand, like a theremin. Open the page, allow the camera, and move your hand in front of it.
+Pluck invisible strings in the air. Sweep your hand across the camera view and the strings sound, like strumming a harp without touching it.
 
-- Left and right changes the pitch (C3 to C6).
-- Up and down changes the volume. Higher is louder.
-- With two hands, the right hand sets pitch and the left hand sets volume.
+- Low notes are on the left, high notes on the right.
+- Move faster for a louder pluck. Move one finger slowly to pick a single string.
+- Choose Harp or Guitar, and a Pentatonic, Major or Minor scale.
 
-Hand tracking uses MediaPipe Hands in the browser and the sound comes from the Web Audio API. The camera video stays on your device and is never uploaded.
+Hand tracking uses MediaPipe Hands in the browser. The sound is a plucked-string model (Karplus-Strong) made with the Web Audio API. The camera video stays on your device and is never uploaded.
 
 ## Run it locally
 
@@ -24,4 +24,4 @@ This is a static site with no build step. On Vercel, import the repo and deploy 
 
 ## Python version
 
-A desktop version that uses OpenCV and a local webcam is on the `python-version` branch.
+An older desktop theremin version that uses OpenCV and a local webcam is on the `python-version` branch.
