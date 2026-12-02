@@ -8,6 +8,10 @@ Pluck invisible strings in the air. Sweep your hand across the camera view and t
 
 Hand tracking uses MediaPipe Hands in the browser. The sound is a plucked-string model (Karplus-Strong) made with the Web Audio API. The camera video stays on your device and is never uploaded.
 
+## Sign Reader
+
+A second page, at `/sign`, lets you teach the browser your own hand signs and then spell words with them. Each hand is turned into 63 numbers (21 points in 3D), scaled so distance from the camera does not matter, and matched against your recordings with k-nearest-neighbours. The Test accuracy button checks it by predicting each recording using only your other recordings.
+
 ## Run it locally
 
 Camera access needs HTTPS or localhost:

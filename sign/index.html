@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign Reader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #101826; --panel: #172235; --panel-2: #1f2d45; --line: #324665;
+    --text: #e9eef7; --muted: #93a3bd; --accent: #ff7b5c; --accent-2: #5fd4a8; --warn: #ffcf6b;
+    --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+    --body: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 14px; }
+  body { min-height: 100%; padding: 20px 16px 36px; }
+  .wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-family: var(--display); font-weight: 700; font-size: 34px; letter-spacing: .04em; text-transform: uppercase; margin: 0; line-height: 1; }
+  h1 span { color: var(--accent); }
+  h2 { font-family: var(--display); font-weight: 500; font-size: 16px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+  p { margin: 0; color: var(--muted); line-height: 1.5; }
+
+  .stage { position: relative; background: #0a0f18; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; }
+  video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  video { transform: scaleX(-1); opacity: .8; }
+  .pred { position: absolute; left: 14px; top: 8px; display: flex; align-items: baseline; gap: 12px; text-shadow: 0 2px 10px #000; }
+  .pred .big { font-family: var(--display); font-weight: 700; font-size: 84px; line-height: 1; min-width: 50px; }
+  .pred .conf { font-size: 14px; color: var(--text); }
+  .status { position: absolute; left: 14px; bottom: 10px; right: 14px; font-size: 13px; text-shadow: 0 1px 6px #000; }
+  .cover { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; text-align: center; padding: 20px; background: #0a0f18; }
+  .cover.hidden { display: none; }
+
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .typed { min-height: 56px; font-family: var(--display); font-size: 32px; letter-spacing: .08em; word-break: break-word; margin-bottom: 10px; }
+  .typed.empty { color: var(--muted); font-size: 16px; font-family: var(--body); letter-spacing: 0; padding-top: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, input[type=text] { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); color: #230d07; border-color: var(--accent); font-weight: 500; }
+  button.primary:disabled { background: var(--panel-2); color: var(--muted); border-color: var(--line); }
+  input[type=text] { width: 150px; }
+  :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  .chip { min-width: 46px; padding: 6px 8px; text-align: center; line-height: 1.2; }
+  .chip small { display: block; color: var(--muted); font-size: 11px; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #230d07; }
+  .chip[aria-pressed="true"] small { color: #5a2415; }
+  .chip.low small { color: var(--warn); }
+  .chip[aria-pressed="true"].low small { color: #5a2415; }
+  #msg { color: var(--accent-2); min-height: 1.5em; }
+  #msg.error { color: #ff8a78; }
+  #result { margin-top: 10px; line-height: 1.6; }
+  .steps { display: grid; gap: 4px; }
+  .steps b { color: var(--text); font-weight: 500; }
+  a { color: var(--accent-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sign <span>Reader</span></h1>
+
+  <div class="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="pred"><span class="big" id="predLabel"></span><span class="conf" id="predConf"></span></div>
+    <div class="status" id="status"></div>
+    <div class="cover" id="cover">
+      <p>Teach the page your hand signs, then spell words by holding each sign.<br>The video and your samples stay on your device.</p>
+      <button class="primary" id="start">Start camera</button>
+      <p id="msg"></p>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>Text</h2>
+    <div class="typed empty" id="typed">Hold a sign still for half a second to type it.</div>
+    <div class="row">
+      <button id="space">Space</button>
+      <button id="back">Backspace</button>
+      <button id="clear">Clear</button>
+      <button id="speak">Speak</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>Teach it your signs</h2>
+    <div class="steps">
+      <p><b>1.</b> Pick or add a sign name, for example A, or a word like HELLO.</p>
+      <p><b>2.</b> Press Record, make the sign, and slowly move your hand a little while it collects 40 samples.</p>
+      <p><b>3.</b> Record each sign at least twice, changing your hand position between the two. Then press Test accuracy.</p>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <input type="text" id="newLabel" placeholder="New sign name" maxlength="12" aria-label="New sign name">
+      <button id="add">Add sign</button>
+      <button id="addAZ">Add A to Z</button>
+      <button id="addSpace">Add SPACE sign</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="record" disabled>Record</button>
+      <button id="test">Test accuracy</button>
+      <button id="delLabel">Delete selected sign</button>
+    </div>
+    <div id="result"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="export">Export data</button>
+      <button id="import">Import data</button>
+      <button id="wipe">Clear everything</button>
+      <input type="file" id="file" accept="application/json" hidden>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+// ---- classifier (pure) ----
+// A sample is { label, v, g }: v = 63 numbers from the hand, g = the recording session it came from.
+function normalize(lm) {
+  // Move the wrist to the origin and divide by the wrist-to-middle-knuckle length,
+  // so the numbers do not depend on where the hand is or how close it is to the camera.
+  const w = lm[0];
+  const ref = Math.hypot(lm[9].x - w.x, lm[9].y - w.y, lm[9].z - w.z) || 1e-6;
+  const out = new Array(63);
+  for (let i = 0; i < 21; i++) {
+    out[i * 3] = (lm[i].x - w.x) / ref;
+    out[i * 3 + 1] = (lm[i].y - w.y) / ref;
+    out[i * 3 + 2] = (lm[i].z - w.z) / ref;
+  }
+  return out;
+}
+function dist(a, b) { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); }
+function knn(samples, v, k, exclude) {
+  const ds = [];
+  for (const s of samples) { if (exclude && exclude(s)) continue; ds.push([dist(s.v, v), s.label]); }
+  if (!ds.length) return null;
+  ds.sort((a, b) => a[0] - b[0]);
+  const top = ds.slice(0, k), votes = {};
+  let total = 0;
+  for (const [d, l] of top) { const wt = 1 / (d + 0.05); votes[l] = (votes[l] || 0) + wt; total += wt; }
+  let best = null, bw = 0;
+  for (const l in votes) if (votes[l] > bw) { bw = votes[l]; best = l; }
+  return { label: best, conf: bw / total, nearest: top[0][0] };
+}
+function crossValidate(samples, k) {
+  // Leave one recording out: predict each sample using only samples from OTHER recordings.
+  const sessionsByLabel = {};
+  for (const s of samples) (sessionsByLabel[s.label] = sessionsByLabel[s.label] || new Set()).add(s.g);
+  const testable = Object.keys(sessionsByLabel).filter((l) => sessionsByLabel[l].size >= 2);
+  if (testable.length < 2) return null;
+  let n = 0, correct = 0;
+  const wrong = {}, perLabel = {};
+  for (const s of samples) {
+    if (!testable.includes(s.label)) continue;
+    const r = knn(samples, s.v, k, (o) => o.g === s.g);
+    if (!r) continue;
+    n++;
+    const p = perLabel[s.label] = perLabel[s.label] || { n: 0, ok: 0 };
+    p.n++;
+    if (r.label === s.label) { correct++; p.ok++; } else { const key = s.label + " read as " + r.label; wrong[key] = (wrong[key] || 0) + 1; }
+  }
+  const worst = Object.entries(wrong).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k2, c]) => k2 + " (" + c + ")");
+  return { accuracy: n ? correct / n : 0, n, worst, labels: testable.length };
+}
+// ---- end classifier ----
+
+const $ = (id) => document.getElementById(id);
+const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const K = 5, SAMPLES_PER_RECORDING = 40, HOLD_FRAMES = 12, MIN_CONF = 0.6, MAX_DIST = 3.2, STORE_KEY = "sign-reader-v1";
+
+let samples = [], labels = [], session = 0, active = null;
+let landmarker, running = false, lastVideoTime = -1;
+let recording = null;                        // { label, left, g } while collecting
+let streak = { label: null, n: 0 }, locked = null;
+let typed = "";
+
+/* ---------- storage ---------- */
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify({ labels, samples, session })); } catch (e) { /* storage can be unavailable */ } }
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+    if (d && Array.isArray(d.samples)) { samples = d.samples; labels = d.labels || []; session = d.session || 0; }
+  } catch (e) { /* start empty */ }
+}
+function validData(d) {
+  return d && Array.isArray(d.labels) && Array.isArray(d.samples) &&
+    d.samples.every((s) => typeof s.label === "string" && Array.isArray(s.v) && s.v.length === 63 && s.v.every(Number.isFinite));
+}
+
+/* ---------- UI ---------- */
+function say(t, isError) { const m = $("msg"); m.textContent = t; m.className = isError ? "error" : ""; }
+function status(t) { $("status").textContent = t; }
+function count(l) { return samples.filter((s) => s.label === l).length; }
+function sessionsOf(l) { return new Set(samples.filter((s) => s.label === l).map((s) => s.g)).size; }
+
+function renderChips() {
+  const host = $("chips");
+  host.textContent = "";
+  labels.forEach((l) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (sessionsOf(l) < 2 ? " low" : "");
+    b.setAttribute("aria-pressed", String(l === active));
+    b.append(document.createTextNode(l));
+    const small = document.createElement("small");
+    small.textContent = count(l) + " / " + sessionsOf(l) + "x";
+    b.appendChild(small);
+    b.title = "Samples / recordings";
+    b.addEventListener("click", () => { active = l; renderChips(); });
+    host.appendChild(b);
+  });
+  $("record").disabled = !active || !running || !!recording;
+  $("record").textContent = active ? "Record " + active : "Record";
+}
+function renderTyped() {
+  const t = $("typed");
+  t.textContent = typed || "Hold a sign still for half a second to type it.";
+  t.className = "typed" + (typed ? "" : " empty");
+}
+function addLabel(l) {
+  l = l.trim().toUpperCase();
+  if (!l || labels.includes(l)) { if (l) active = l; return; }
+  labels.push(l); active = l; save(); renderChips();
+}
+
+$("add").addEventListener("click", () => { addLabel($("newLabel").value); $("newLabel").value = ""; renderChips(); });
+$("newLabel").addEventListener("keydown", (e) => { if (e.key === "Enter") $("add").click(); });
+$("addAZ").addEventListener("click", () => { "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((c) => { if (!labels.includes(c)) labels.push(c); }); active = active || "A"; save(); renderChips(); });
+$("addSpace").addEventListener("click", () => addLabel("SPACE"));
+$("delLabel").addEventListener("click", () => {
+  if (!active) return;
+  samples = samples.filter((s) => s.label !== active);
+  labels = labels.filter((l) => l !== active);
+  active = labels[0] || null; save(); renderChips(); $("result").textContent = "";
+});
+$("wipe").addEventListener("click", () => {
+  if (!confirm("Delete every sign and sample?")) return;
+  samples = []; labels = []; active = null; save(); renderChips(); $("result").textContent = "";
+});
+$("space").addEventListener("click", () => { typed += " "; renderTyped(); });
+$("back").addEventListener("click", () => { typed = typed.slice(0, -1); renderTyped(); });
+$("clear").addEventListener("click", () => { typed = ""; renderTyped(); });
+$("speak").addEventListener("click", () => {
+  if (!typed.trim() || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(typed.toLowerCase()));
+});
+
+$("record").addEventListener("click", () => {
+  if (!active || recording) return;
+  const label = active, g = ++session;
+  $("record").disabled = true;
+  let c = 3;
+  const tick = () => {
+    if (c > 0) { status("Get ready to sign " + label + "... " + c); c--; setTimeout(tick, 600); }
+    else recording = { label, left: SAMPLES_PER_RECORDING, g };
+  };
+  tick();
+});
+
+$("test").addEventListener("click", () => {
+  const r = crossValidate(samples, K), out = $("result");
+  if (!r) { out.textContent = "Record at least two signs, each in two separate recordings, then test again."; return; }
+  const pct = Math.round(r.accuracy * 100);
+  out.textContent = "Tested " + r.n + " samples from " + r.labels + " signs, each predicted using only your other recordings. Accuracy: " + pct + "%." +
+    (r.worst.length ? " Most mixed up: " + r.worst.join(", ") + "." : " No mix-ups.") +
+    " Signs that look alike need more samples, recorded from slightly different hand positions.";
+});
+
+$("export").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ labels, samples })], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "sign-reader-data.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("import").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!validData(d)) throw new Error("not a Sign Reader file");
+    samples = d.samples; labels = d.labels; session = Math.max(0, ...samples.map((s) => s.g || 0));
+    active = labels[0] || null; save(); renderChips();
+    $("result").textContent = "Loaded " + samples.length + " samples for " + labels.length + " signs.";
+  } catch (err) { $("result").textContent = "Could not load that file: " + err.message + "."; }
+});
+
+/* ---------- camera and tracking ---------- */
+$("start").addEventListener("click", async () => {
+  $("start").disabled = true;
+  try {
+    say("Asking for the camera...");
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" }, audio: false });
+    const video = $("video");
+    video.srcObject = stream;
+    await video.play();
+
+    say("Loading the hand tracker...");
+    const files = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const modelAssetPath = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+    const make = (delegate) => HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath, delegate }, runningMode: "VIDEO", numHands: 1 });
+    try { landmarker = await make("GPU"); } catch (e) { landmarker = await make("CPU"); }
+
+    $("overlay").width = video.videoWidth || 640;
+    $("overlay").height = video.videoHeight || 480;
+    $("cover").classList.add("hidden");
+    running = true; renderChips(); loop();
+  } catch (err) {
+    $("start").disabled = false;
+    const denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+    say(denied ? "Camera access was blocked. Allow the camera for this site and try again." : "Something went wrong: " + (err && err.message ? err.message : err), true);
+  }
+});
+
+function loop() {
+  if (!running) return;
+  const video = $("video"), cv = $("overlay"), g = cv.getContext("2d");
+  g.clearRect(0, 0, cv.width, cv.height);
+  if (video.currentTime !== lastVideoTime && video.readyState >= 2) {
+    lastVideoTime = video.currentTime;
+    const lms = landmarker.detectForVideo(video, performance.now()).landmarks;
+    loop.lm = lms && lms.length ? lms[0] : null;
+    onFrame(loop.lm);
+  }
+  if (loop.lm) drawHand(g, loop.lm, cv.width, cv.height);
+  requestAnimationFrame(loop);
+}
+
+function onFrame(lm) {
+  if (recording) {
+    if (lm) {
+      samples.push({ label: recording.label, v: normalize(lm).map((x) => +x.toFixed(4)), g: recording.g });
+      recording.left--;
+      status("Recording " + recording.label + ": " + (SAMPLES_PER_RECORDING - recording.left) + " / " + SAMPLES_PER_RECORDING + ". Move your hand a little.");
+      if (recording.left <= 0) { const l = recording.label; recording = null; save(); renderChips(); status("Saved the " + l + " sign. Record it again from a slightly different position."); }
+    } else status("Show your hand to the camera.");
+    return;
+  }
+  if (!lm) { show("", ""); handle(null); status(samples.length ? "" : "Add a sign below and record it to begin."); return; }
+  if (new Set(samples.map((s) => s.label)).size < 2) { show("", ""); status("Record at least two different signs to start reading."); return; }
+  const pred = knn(samples, normalize(lm), K, null);
+  const ok = pred && pred.conf >= MIN_CONF && pred.nearest <= MAX_DIST;
+  show(ok ? pred.label : "?", pred ? Math.round(pred.conf * 100) + "%" : "");
+  handle(ok ? pred : { label: null });
+  status("");
+}
+
+function show(l, c) { $("predLabel").textContent = l; $("predConf").textContent = c; }
+
+function handle(pred) {
+  if (!pred) { streak = { label: null, n: 0 }; locked = null; return; }       // hand gone: next sign can repeat a letter
+  if (!pred.label) { streak = { label: null, n: 0 }; return; }                 // unsure: wait
+  streak = pred.label === streak.label ? { label: streak.label, n: streak.n + 1 } : { label: pred.label, n: 1 };
+  if (streak.n >= HOLD_FRAMES && locked !== pred.label) {
+    locked = pred.label;
+    typed += pred.label === "SPACE" ? " " : (pred.label.length === 1 ? pred.label : pred.label + " ");
+    renderTyped();
+  }
+}
+
+function drawHand(g, lm, w, h) {
+  const P = (p) => [(1 - p.x) * w, p.y * h];
+  g.strokeStyle = "rgba(95,212,168,.9)"; g.lineWidth = 3;
+  CONNECTIONS.forEach(([a, b]) => { const A = P(lm[a]), B = P(lm[b]); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); });
+  g.fillStyle = "#ff7b5c";
+  lm.forEach((p) => { const [x, y] = P(p); g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); });
+}
+
+load(); active = labels[0] || null; renderChips(); renderTyped();
+</script>
+</body>
+</html>
